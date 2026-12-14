@@ -104,105 +104,178 @@
     <p id="status">Pilih materi, lalu tekan Mulai Scan QR.</p>
   </main>
 
-  <script>
-    const daftarMateri = {
-      "Hari 1": [
-        "Ke Aswajaan",
-        "Ke NU-an",
-        "Ke IPNU IPPNU-an"
-      ],
-      "Hari 2": [
-        "Ke Indonesiaan",
-        "Kepemimpinan",
-        "Manajemen Organisasi",
-        "Personal Branding & Public Speaking",
-        "Komunikasi dan Kerja Sama Tim",
-        "SPS",
-        "Teknik Diskusi dan Persidangan"
-      ],
-      "Hari 3": [
-        "Manajemen Konflik",
-        "Networking dan Lobbying",
-        "Teknik Pembuatan Proposal",
-        "Studi Gender",
-        "Studi Problematika di Indonesia"
-      ]
-    };
+  <script>    
+const daftarMateri = {
+  "Hari 1": [
+    "Ke Aswajaan",
+    "Ke NU-an",
+    "Ke IPNU IPPNU-an"
+  ],
+  "Hari 2": [
+    "Ke Indonesiaan",
+    "Kepemimpinan",
+    "Manajemen Organisasi",
+    "Personal Branding & Public Speaking",
+    "Komunikasi dan Kerja Sama Tim",
+    "SPS",
+    "Teknik Diskusi dan Persidangan"
+  ],
+  "Hari 3": [
+    "Manajemen Konflik",
+    "Networking dan Lobbying",
+    "Teknik Pembuatan Proposal",
+    "Studi Gender",
+    "Studi Problematika di Indonesia"
+  ]
+};
 
-    let scanner = null;
-    let scannerAktif = false;
-    let qrTokenTerbaca = "";
+const URL_WORKER =
+  "https://scanner-lakmud-kapas.taufiqsekawanwelas.workers.dev";
 
-    const hari = document.getElementById("pilihHari");
-    const materi = document.getElementById("pilihMateri");
-    const status = document.getElementById("status");
+const parameterURL = new URLSearchParams(
+  window.location.search
+);
 
-    function perbaruiMateri() {
-      materi.innerHTML = '<option value="">Pilih Materi</option>';
+const tiketScanner = parameterURL.get("ticket");
 
-      daftarMateri[hari.value].forEach(function(nama) {
-        const opsi = document.createElement("option");
-        opsi.value = nama;
-        opsi.textContent = nama;
-        materi.appendChild(opsi);
-      });
+let scanner = null;
+let scannerAktif = false;
+let sedangMengirim = false;
+
+const hari = document.getElementById("pilihHari");
+const materi = document.getElementById("pilihMateri");
+const status = document.getElementById("status");
+
+function perbaruiMateri() {
+  materi.innerHTML = '<option value="">Pilih Materi</option>';
+
+  daftarMateri[hari.value].forEach(function(nama) {
+    const opsi = document.createElement("option");
+    opsi.value = nama;
+    opsi.textContent = nama;
+    materi.appendChild(opsi);
+  });
+}
+
+hari.addEventListener("change", perbaruiMateri);
+perbaruiMateri();
+
+if (!tiketScanner) {
+  status.textContent =
+    "Tiket tidak ditemukan. Silakan buka scanner melalui dashboard panitia.";
+}
+
+async function kirimAbsensi(qrToken) {
+  try {
+    status.textContent = "QR terbaca. Mengirim absensi...";
+
+    const response = await fetch(URL_WORKER, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        ticket: tiketScanner,
+        qrToken: qrToken,
+        hari: hari.value,
+        materi: materi.value
+      })
+    });
+
+    const hasil = await response.json();
+
+    if (!response.ok) {
+      throw new Error(hasil.message || "Pengiriman gagal.");
     }
 
-    hari.addEventListener("change", perbaruiMateri);
-    perbaruiMateri();
+    if (hasil.success) {
+      status.textContent =
+        "BERHASIL! " + hasil.nama +
+        " (" + hasil.delegasi + "). " +
+        "Silakan scan peserta berikutnya.";
+    } else {
+      status.textContent = hasil.message;
+    }
 
-    async function mulaiScanner() {
-      if (!materi.value) {
-        status.textContent = "Pilih materi terlebih dahulu.";
-        return;
-      }
+  } catch (error) {
+    status.textContent =
+      "Gagal mengirim absensi: " + error.message;
+  } finally {
+    sedangMengirim = false;
 
-      if (scannerAktif) return;
-
-      if (typeof Html5Qrcode === "undefined") {
-        status.textContent = "Library scanner gagal dimuat.";
-        return;
-      }
-
-      scanner = new Html5Qrcode("reader");
-
+    if (scannerAktif && scanner) {
       try {
-        await scanner.start(
-          { facingMode: "environment" },
-          {
-            fps: 10,
-            qrbox: { width: 220, height: 220 }
-          },
-          function(teksQR) {
-            qrTokenTerbaca = teksQR;
-
-            status.textContent =
-              "QR berhasil terbaca. Penyimpanan absensi belum dihubungkan.";
-
-            hentikanScanner();
-          }
-        );
-
-        scannerAktif = true;
-        status.textContent = "Kamera aktif. Arahkan ke QR peserta.";
+        scanner.resume();
       } catch (error) {
-        scannerAktif = false;
-        status.textContent = "Kamera gagal dibuka: " + error;
+        status.textContent += " Silakan mulai ulang scanner.";
       }
     }
+  }
+}
 
-    async function hentikanScanner() {
-      if (!scanner || !scannerAktif) return;
+async function mulaiScanner() {
+  if (!tiketScanner) {
+    status.textContent = "Tiket scanner tidak tersedia.";
+    return;
+  }
 
-      try {
-        await scanner.stop();
-        scanner.clear();
-        scanner = null;
-        scannerAktif = false;
-      } catch (error) {
-        status.textContent = "Gagal menghentikan kamera: " + error;
+  if (!materi.value) {
+    status.textContent = "Pilih materi terlebih dahulu.";
+    return;
+  }
+
+  if (scannerAktif) return;
+
+  if (typeof Html5Qrcode === "undefined") {
+    status.textContent = "Library scanner gagal dimuat.";
+    return;
+  }
+
+  scanner = new Html5Qrcode("reader");
+
+  try {
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: { width: 220, height: 220 }
+      },
+      function(qrToken) {
+        if (sedangMengirim) return;
+
+        sedangMengirim = true;
+        scanner.pause(true);
+
+        kirimAbsensi(qrToken);
       }
-    }
-  </script>
+    );
+
+    scannerAktif = true;
+    status.textContent =
+      "Kamera aktif. Silakan scan QR peserta.";
+  } catch (error) {
+    scannerAktif = false;
+    status.textContent =
+      "Kamera gagal dibuka: " + error;
+  }
+}
+
+async function hentikanScanner() {
+  if (!scanner || !scannerAktif) return;
+
+  try {
+    await scanner.stop();
+    scanner.clear();
+    scanner = null;
+    scannerAktif = false;
+    sedangMengirim = false;
+
+    status.textContent = "Kamera berhasil dihentikan.";
+  } catch (error) {
+    status.textContent =
+      "Gagal menghentikan kamera: " + error;
+  }
+}
+      </script>
 </body>
 </html>
