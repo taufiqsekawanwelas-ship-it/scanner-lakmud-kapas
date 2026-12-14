@@ -1,0 +1,208 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scanner Absensi LAKMUD</title>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #edf5ef;
+      color: #183b2b;
+    }
+
+    .wadah {
+      max-width: 500px;
+      margin: 25px auto;
+      padding: 24px;
+      background: white;
+      border-radius: 16px;
+      text-align: center;
+      box-shadow: 0 4px 18px #00000012;
+    }
+
+    h1 {
+      font-size: 23px;
+      color: #16834a;
+    }
+
+    select, button {
+      width: 100%;
+      padding: 13px;
+      margin: 8px 0;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    select {
+      border: 1px solid #bbb;
+      background: white;
+    }
+
+    button {
+      border: 0;
+      color: white;
+      background: #16834a;
+      cursor: pointer;
+    }
+
+    button.berhenti {
+      background: #9b2929;
+    }
+
+    #reader {
+      width: 100%;
+      margin: 15px auto;
+    }
+
+    #status {
+      padding: 12px;
+      background: #edf5ef;
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="wadah">
+    <h1>SCANNER ABSENSI LAKMUD</h1>
+    <p>PAC IPNU IPPNU KAPAS</p>
+
+    <label for="pilihHari">Hari Kegiatan</label>
+    <select id="pilihHari">
+      <option value="Hari 1">Hari 1</option>
+      <option value="Hari 2">Hari 2</option>
+      <option value="Hari 3">Hari 3</option>
+    </select>
+
+    <label for="pilihMateri">Materi</label>
+    <select id="pilihMateri">
+      <option value="">Pilih Materi</option>
+    </select>
+
+    <div id="reader"></div>
+
+    <button type="button" onclick="mulaiScanner()">
+      MULAI SCAN QR
+    </button>
+
+    <button type="button" class="berhenti" onclick="hentikanScanner()">
+      HENTIKAN KAMERA
+    </button>
+
+    <p id="status">Pilih materi, lalu tekan Mulai Scan QR.</p>
+  </main>
+
+  <script>
+    const daftarMateri = {
+      "Hari 1": [
+        "Ke Aswajaan",
+        "Ke NU-an",
+        "Ke IPNU IPPNU-an"
+      ],
+      "Hari 2": [
+        "Ke Indonesiaan",
+        "Kepemimpinan",
+        "Manajemen Organisasi",
+        "Personal Branding & Public Speaking",
+        "Komunikasi dan Kerja Sama Tim",
+        "SPS",
+        "Teknik Diskusi dan Persidangan"
+      ],
+      "Hari 3": [
+        "Manajemen Konflik",
+        "Networking dan Lobbying",
+        "Teknik Pembuatan Proposal",
+        "Studi Gender",
+        "Studi Problematika di Indonesia"
+      ]
+    };
+
+    let scanner = null;
+    let scannerAktif = false;
+    let qrTokenTerbaca = "";
+
+    const hari = document.getElementById("pilihHari");
+    const materi = document.getElementById("pilihMateri");
+    const status = document.getElementById("status");
+
+    function perbaruiMateri() {
+      materi.innerHTML = '<option value="">Pilih Materi</option>';
+
+      daftarMateri[hari.value].forEach(function(nama) {
+        const opsi = document.createElement("option");
+        opsi.value = nama;
+        opsi.textContent = nama;
+        materi.appendChild(opsi);
+      });
+    }
+
+    hari.addEventListener("change", perbaruiMateri);
+    perbaruiMateri();
+
+    async function mulaiScanner() {
+      if (!materi.value) {
+        status.textContent = "Pilih materi terlebih dahulu.";
+        return;
+      }
+
+      if (scannerAktif) return;
+
+      if (typeof Html5Qrcode === "undefined") {
+        status.textContent = "Library scanner gagal dimuat.";
+        return;
+      }
+
+      scanner = new Html5Qrcode("reader");
+
+      try {
+        await scanner.start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: { width: 220, height: 220 }
+          },
+          function(teksQR) {
+            qrTokenTerbaca = teksQR;
+
+            status.textContent =
+              "QR berhasil terbaca. Penyimpanan absensi belum dihubungkan.";
+
+            hentikanScanner();
+          }
+        );
+
+        scannerAktif = true;
+        status.textContent = "Kamera aktif. Arahkan ke QR peserta.";
+      } catch (error) {
+        scannerAktif = false;
+        status.textContent = "Kamera gagal dibuka: " + error;
+      }
+    }
+
+    async function hentikanScanner() {
+      if (!scanner || !scannerAktif) return;
+
+      try {
+        await scanner.stop();
+        scanner.clear();
+        scanner = null;
+        scannerAktif = false;
+      } catch (error) {
+        status.textContent = "Gagal menghentikan kamera: " + error;
+      }
+    }
+  </script>
+</body>
+</html>
